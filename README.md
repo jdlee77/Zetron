@@ -35,7 +35,13 @@ Everything runs in your browser. Log files are read on your computer and stored 
 
 Network statistics lines (`TX Retry Stats`, `STATS_UPDATE`), about 85% of each file, are skipped. Log times are shown exactly as logged; no time-zone conversion.
 
-VF.log does not say which Voted Channel a Transceiver belongs to, so it is inferred from names: `CB-Blossom-Ch1` → `CB-Ch1-PD1` (matching prefix and channel number), `Bennett-Ch2` → `Ch2-LAW2` (no prefix). Terms are defined in [CONTEXT.md](CONTEXT.md).
+**Channel labels.** Voted Channels are always labeled with the identifiers in that System's own logs (e.g. `CB-Ch1-PD1`, `Ch2-LAW2`), gathered across all of the System's Nodes. VF.log does not say which channel a Transceiver belongs to, so the analyzer uses, in order:
+
+1. what the logs state: BSC receiver bindings (`Receiver_CB-Blossom-Ch1_CB-Ch1-PD1`) and SF slave lines (`Channel(Ch2-LAW2): … slave Dean-Ch2`);
+2. the stated channel of another site in the same group on the same channel number (all `CB-*-Ch1` follow `CB-Blossom-Ch1`);
+3. the one channel identifier with the same prefix and number (`NB-DHS-Ch2` → `NB-Ch2-Fire`).
+
+A Transceiver that none of these place is shown on its own row as `Unassigned · <transceiver>`; no channel label is ever invented. Terms are defined in [CONTEXT.md](CONTEXT.md).
 
 ## Development
 

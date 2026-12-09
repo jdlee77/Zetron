@@ -18,7 +18,8 @@ export type EventKind =
   | 'consolestart' // a: console interface name (DFSI-...); b: NAC
   | 'consolestop' // a: console interface name
   | 'ctrlvoice' // b: "Analog" | "Digital" — controller voice start (no channel named)
-  | 'channel' // a: voted channel — seen in a transceiver/simulcast binding
+  | 'channel' // a: voted channel named in the log; b: transceiver the log binds to it, if any
+  | 'assign' // a: transceiver; b: voted channel — the log states this transceiver is on this channel
   // SF.log
   | 'txstart' // a: voted channel; b: "Analog" | "Digital"
   | 'txstop' // a: voted channel
@@ -113,6 +114,11 @@ function boundChannel(bracket: string): string | null {
   return null;
 }
 
+/** Transceiver bound in a "Receiver_<tcvr>_<channel>" bracket. */
+function boundTransceiver(bracket: string): string | undefined {
+  return /^Receiver_(.+-Ch\d+)_.+$/.exec(bracket)?.[1];
+}
+
 /** Voted channel named by a BSC "[...]" bracket, if any. */
 function bracketChannel(bracket: string): string | null {
   const bound = boundChannel(bracket);
@@ -125,8 +131,9 @@ function parseBSC(rest: string): Omit<ParsedLine, 't'> | null {
   let m: RegExpExecArray | null;
   if (rest.includes('STATS_UPDATE')) {
     // Statistics are dropped, but they reveal which voted channels exist.
-    const ch = (m = /^TCVR\(\d+\) \[([^\]]+)\]/.exec(rest)) ? bracketChannel(m[1]) : null;
-    return ch ? { k: 'channel', a: ch } : null;
+    m = /^TCVR\(\d+\) \[([^\]]+)\]/.exec(rest);
+    const ch = m ? bracketChannel(m[1]) : null;
+    return ch ? { k: 'channel', a: ch, b: boundTransceiver(m![1]) } : null;
   }
 
   if ((m = /^TCVR\(\d+\) \[([^\]]+)\] Start (\w+) voice rx/.exec(rest))) {
@@ -160,7 +167,7 @@ function parseBSC(rest: string): Omit<ParsedLine, 't'> | null {
   }
   if ((m = /^TCVR\(\d+\) \[([^\]]+)\] /.exec(rest))) {
     const ch = bracketChannel(m[1]);
-    if (ch) return { k: 'channel', a: ch };
+    if (ch) return { k: 'channel', a: ch, b: boundTransceiver(m[1]) };
   }
   return null;
 }
@@ -183,6 +190,9 @@ function parseSF(rest: string): Omit<ParsedLine, 't'> | null {
   }
   if ((m = /^Channel\(([^)]+)\): (\w+) transmission stopped/.exec(rest))) {
     return { k: 'txstop', a: m[1] };
+  }
+  if ((m = /^Channel\(([^)]+)\): Slave\(([^)]+)\) now assigned/.exec(rest))) {
+    return { k: 'assign', a: normalizeName(m[2]), b: m[1] };
   }
   if ((m = /^Channel\(([^)]+)\): Late start call on slave (\S+)/.exec(rest))) {
     return { k: 'late', a: m[1], b: normalizeName(m[2]) };
@@ -255,8 +265,9 @@ export class LineParser {
     if (!p) return null;
     if (p.k === 'channel') {
       // One per channel per file is enough to know it exists.
-      if (this.channels.has(p.a!)) return null;
-      this.channels.add(p.a!);
+      const key = `${p.a}|${p.b ?? ''}`;
+      if (this.channels.has(key)) return null;
+      this.channels.add(key);
     }
     const line = rawLine.endsWith('\r') ? rawLine.slice(0, -1) : rawLine;
     const h = hash53(line);

@@ -16,8 +16,11 @@ export interface NodeRecord {
   id: string;
   system: string;
   node: string;
+  /** Voted Channel identifiers seen in this Node's logs. */
   channels: string[];
   transceivers: string[];
+  /** Transceiver -> Voted Channel, as stated in this Node's logs. */
+  assignments?: Record<string, string>;
   minT: number | null;
   maxT: number | null;
   imports: ImportRecord[];

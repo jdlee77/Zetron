@@ -63,5 +63,6 @@ export const SF = `
 2026-03-01 10:00:09.700 SimulcastSlave(Delta-Ch2): EventInd sessionId: 1 slaveTime 1 Session Closed
 2026-03-01 10:00:09.701 SimulcastSlave(Echo-Ch2): EventInd sessionId: 1 slaveTime 1 Session Closed
 2026-03-01 10:00:50.000 SimulcastSlave(Delta-Ch2): EventInd sessionId: 0 slaveTime 1 Sync Lost
+2026-03-01 10:00:50.500 Channel(Ch3-FIRE): Slave(Golf-Ch9) now assigned
 2026-03-01 10:00:51.000 SimulcastSlave(andonFire-Ch2): EventInd sessionId: 2 slaveTime 1 Activated Analog
 `.trim();

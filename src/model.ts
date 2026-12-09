@@ -1,7 +1,7 @@
 // Builds the analysis (Calls, who heard them, who was selected, who
 // transmitted) from parsed events. Pure: no storage or DOM.
 
-import { ChannelResolver, isChannelName, siteOf } from './channels.ts';
+import { ChannelResolver, isChannelName, isTransceiverName, siteOf } from './channels.ts';
 import type { LogEvent } from './parse.ts';
 
 export interface Seg {
@@ -37,6 +37,8 @@ export interface Call {
   /** CTCSS tone or CDCSS code number as logged. */
   code?: number;
   nac?: string;
+  /** Console interface the call came through, as logged (e.g. "DFSI-Ch3-NC911"). */
+  via?: string;
   /** Each change of Selected Site during the call, in order. */
   selected: Selection[];
   heardBy: string[];
@@ -75,6 +77,18 @@ export function channelsInEvents(events: Iterable<LogEvent>): Set<string> {
     if (e.k === 'rxstart' || e.k === 'rxstop' || e.k === 'squelch' || e.k === 'channel' || e.k === 'txstart' || e.k === 'late') {
       if (isChannelName(e.a)) out.add(e.a);
     }
+    if (e.k === 'assign' && e.b && isChannelName(e.b)) out.add(e.b);
+  }
+  return out;
+}
+
+/** Transceiver -> Voted Channel mappings that the logs state outright. */
+export function assignmentsInEvents(events: Iterable<LogEvent>): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const e of events) {
+    if (e.k === 'channel' && e.b && e.a) out.set(e.b, e.a);
+    else if (e.k === 'assign' && e.a && e.b) out.set(e.a, e.b);
+    else if (e.k === 'late' && e.a && e.b) out.set(e.b, e.a);
   }
   return out;
 }
@@ -144,16 +158,23 @@ interface OpenCall {
   squelch?: Squelch;
   code?: number;
   nac?: string;
+  via?: string;
   selected: Selection[];
 }
 
 const MATCH_TOLERANCE = 1500;
 
-export function buildModel(input: LogEvent[], knownChannels: Iterable<string> = []): Model {
+/**
+ * @param knownChannels Voted Channel identifiers seen in the System's logs (all Nodes).
+ * @param stated Transceiver -> channel mappings the System's logs state outright.
+ */
+export function buildModel(input: LogEvent[], knownChannels: Iterable<string> = [], stated: Record<string, string> = {}): Model {
   const events = [...input].sort((a, b) => a.t - b.t || (a.id < b.id ? -1 : 1));
   const known = new Set<string>(knownChannels);
   for (const c of channelsInEvents(events)) known.add(c);
-  const res = new ChannelResolver(known);
+  const assignments = new Map(Object.entries(stated));
+  for (const [t, c] of assignmentsInEvents(events)) assignments.set(t, c);
+  const res = new ChannelResolver(known, assignments);
 
   const heard = new Map<string, Seg[]>();
   const selectedSegs = new Map<string, Seg[]>();
@@ -311,7 +332,7 @@ export function buildModel(input: LogEvent[], knownChannels: Iterable<string> = 
         const ch = res.forConsole(a);
         channelSet.add(ch);
         if (consoleOpen.has(ch)) break;
-        const call: OpenCall = { start: t, traffic: 'Unknown', nac: ev.b, selected: [] };
+        const call: OpenCall = { start: t, traffic: 'Unknown', nac: ev.b, via: `DFSI-${a}`, selected: [] };
         if (pendingCtrl && t - pendingCtrl.t <= 10) call.traffic = pendingCtrl.traffic;
         pendingCtrl = null;
         consoleOpen.set(ch, call);
@@ -333,6 +354,9 @@ export function buildModel(input: LogEvent[], knownChannels: Iterable<string> = 
         }
         break;
       }
+      case 'assign':
+        chOf(a);
+        break;
       case 'channel':
       case 'txstart':
       case 'txstop':
@@ -361,7 +385,7 @@ export function buildModel(input: LogEvent[], knownChannels: Iterable<string> = 
         let channel: string | undefined;
         let tcvr: string | undefined;
         if (a && isChannelName(a)) channel = a;
-        else if (a && /-Ch\d+$/.test(a)) {
+        else if (a && isTransceiverName(a)) {
           tcvr = a;
           channel = chOf(a);
         }
@@ -461,6 +485,7 @@ export function buildModel(input: LogEvent[], knownChannels: Iterable<string> = 
       squelch,
       code,
       nac: c.nac,
+      via: c.via,
       selected,
       heardBy,
       transmitted,

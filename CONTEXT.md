@@ -15,12 +15,21 @@ A physical radio location, such as Slide, Hood or CB-Blossom.
 _Avoid_: tower, location
 
 **Voted Channel**:
-A logical channel the Node votes on, named as the BSC log names it (e.g. `Ch2-LAW2`, `CB-Ch1-PD1`). Several Sites feed one Voted Channel.
+A logical channel the Node votes on, always labeled with the identifier the System's own logs use (e.g. `CB-Ch1-PD1`, `Ch2-LAW2`). Each System has its own set. Several Sites feed one Voted Channel.
 _Avoid_: channel (on its own), talkgroup
+
+**Channel Assignment**:
+Which Voted Channel a Transceiver belongs to. Some logs state it outright; otherwise it is matched to one of the System's channel identifiers.
+
+**Unassigned**:
+A Transceiver whose Voted Channel the logs neither state nor clearly match. It is shown on its own, never under an invented channel label.
 
 **Transceiver**:
 One Site's radio on one Voted Channel, named `<Site>-Ch<n>` (e.g. `Slide-Ch2`).
 _Avoid_: receiver, voter input
+
+**Console Interface**:
+The dispatch console connection a Console Call comes through, as logged (e.g. `DFSI-Ch3-NC911`). It transmits on a Voted Channel.
 
 **Call**:
 One radio keyed up on one Voted Channel, from first audio to last.

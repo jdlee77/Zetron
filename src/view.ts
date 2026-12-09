@@ -1,6 +1,6 @@
 // Exported Views (JSON), the Call list as CSV, and time helpers.
 
-import { ChannelResolver, isChannelName, siteOf } from './channels.ts';
+import { ChannelResolver, isChannelName, isTransceiverName, siteOf } from './channels.ts';
 import { trafficLabel, type Call } from './model.ts';
 import type { LogEvent } from './parse.ts';
 
@@ -25,19 +25,26 @@ export interface ViewFile {
   expanded: string[];
   pinned: string[];
   channels: string[];
+  /** Transceiver -> Voted Channel as stated in the System's logs. */
+  assignments?: Record<string, string>;
   events: LogEvent[];
 }
 
 /** Keeps the events that belong to the chosen channels (all, when none chosen). */
-export function eventsForChannels(events: LogEvent[], knownChannels: string[], channels: string[] | null): LogEvent[] {
+export function eventsForChannels(
+  events: LogEvent[],
+  knownChannels: string[],
+  channels: string[] | null,
+  assignments: Record<string, string> = {},
+): LogEvent[] {
   if (!channels) return events;
   const want = new Set(channels);
-  const res = new ChannelResolver(knownChannels);
+  const res = new ChannelResolver(knownChannels, assignments);
   return events.filter((e) => {
     if (!e.a) return true;
     if (e.k === 'consolestart' || e.k === 'consolestop') return want.has(res.forConsole(e.a));
     if (isChannelName(e.a)) return want.has(e.a);
-    if (/-Ch\d+$/.test(e.a)) return want.has(res.forTransceiver(e.a));
+    if (isTransceiverName(e.a)) return want.has(res.forTransceiver(e.a));
     return true;
   });
 }
@@ -110,11 +117,11 @@ function csvCell(v: string | number | undefined): string {
 export function callsToCsv(calls: Call[], system: string, node: string): string {
   const head = [
     'System', 'Node', 'Date', 'Start', 'End', 'Duration (s)', 'Voted Channel', 'Origin', 'Traffic Type', 'Squelch', 'Tone/Code', 'NAC',
-    'Selected Site(s)', 'Heard By', 'Transmitted By', 'Late Starts', 'Alarms', 'Ongoing at end of log',
+    'Console Interface', 'Selected Site(s)', 'Heard By', 'Transmitted By', 'Late Starts', 'Alarms', 'Ongoing at end of log',
   ];
   const rows = calls.map((c) => [
     system, node, fmtDate(c.start), fmtTime(c.start), fmtTime(c.end), ((c.end - c.start) / 1000).toFixed(3), c.channel, c.origin,
-    c.traffic, c.squelch, c.code, c.nac, selectedSummary(c), siteList(c.heardBy).join('; '), siteList(c.transmitted).join('; '),
+    c.traffic, c.squelch, c.code, c.nac, c.via, selectedSummary(c), siteList(c.heardBy).join('; '), siteList(c.transmitted).join('; '),
     siteList(c.lateStarts).join('; '), c.alarms.join('; '), c.open ? 'yes' : '',
   ]);
   return [head, ...rows].map((r) => r.map(csvCell).join(',')).join('\r\n') + '\r\n';

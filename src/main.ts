@@ -1,5 +1,5 @@
 import './styles.css';
-import { siteOf } from './channels.ts';
+import { isUnassigned, siteOf } from './channels.ts';
 import { deleteEvents, getEvents, listNodes, nodeDates, openDb, storageUsage, type NodeRecord } from './db.ts';
 import { runImport as runImportHere, type ImportMessage, type ImportRequest } from './importer.ts';
 import ImportWorker from './import.worker.ts?worker&inline';
@@ -27,6 +27,7 @@ interface State {
   system: string;
   nodeName: string;
   knownChannels: string[];
+  assignments: Record<string, string>;
   events: LogEvent[];
   model: Model | null;
   from: number;
@@ -42,7 +43,7 @@ interface State {
 }
 
 const state: State = {
-  db: null, nodes: [], source: 'db', view: null, nodeId: null, system: '', nodeName: '', knownChannels: [], events: [], model: null,
+  db: null, nodes: [], source: 'db', view: null, nodeId: null, system: '', nodeName: '', knownChannels: [], assignments: {}, events: [], model: null,
   from: 0, to: 0, channels: null, sites: null, allChannels: [], allSites: [], calls: [], expanded: new Set(), pinned: new Set(), selectedCall: null,
 };
 
@@ -117,7 +118,10 @@ async function onNodeChange() {
   state.nodeId = rec?.id ?? null;
   state.system = rec?.system ?? '';
   state.nodeName = rec?.node ?? '';
-  state.knownChannels = rec?.channels ?? [];
+  // Channel identifiers and stated mappings are shared by every Node in the System.
+  const sameSystem = state.nodes.filter((n) => rec && n.system === rec.system);
+  state.knownChannels = [...new Set(sameSystem.flatMap((n) => n.channels))].sort();
+  state.assignments = Object.assign({}, ...sameSystem.map((n) => n.assignments ?? {}));
   state.channels = null;
   state.sites = null;
   if (rec) localStorage.setItem('zva:lastNode', rec.id);
@@ -129,6 +133,11 @@ async function onNodeChange() {
 
 // ---------- Loading and filtering ----------
 
+/** Log identifiers in order, with Unassigned last. */
+function sortChannels(set: Set<string>): string[] {
+  return [...set].sort((a, b) => Number(isUnassigned(a)) - Number(isUnassigned(b)) || a.localeCompare(b));
+}
+
 function readRange(): { from: number; to: number } | string {
   const day = parseDate($<HTMLSelectElement>('f-date').value);
   if (day === null) return 'Choose a date.';
@@ -139,7 +148,10 @@ function readRange(): { from: number; to: number } | string {
   return { from: day + f, to: day + t };
 }
 
+let loadSeq = 0;
+
 async function apply(resetWindow = false) {
+  const seq = ++loadSeq;
   const err = $('f-error');
   err.hidden = true;
   const r = readRange();
@@ -161,10 +173,12 @@ async function apply(resetWindow = false) {
       state.events = state.view!.events.filter((e) => e.t >= r.from - PRE_ROLL && e.t <= r.to + POST_ROLL);
     } else if (state.nodeId) {
       $('call-count').textContent = '(loading…)';
-      state.events = await getEvents(state.db!, state.nodeId, r.from - PRE_ROLL, r.to + POST_ROLL);
+      const events = await getEvents(state.db!, state.nodeId, r.from - PRE_ROLL, r.to + POST_ROLL);
+      if (seq !== loadSeq) return; // a newer load has started
+      state.events = events;
     } else state.events = [];
-    state.model = buildModel(state.events, state.knownChannels);
-    state.allChannels = [...new Set([...state.knownChannels, ...state.model.channels])].sort();
+    state.model = buildModel(state.events, state.knownChannels, state.assignments);
+    state.allChannels = sortChannels(new Set([...state.knownChannels, ...state.model.channels]));
     const tcvrs = [...state.model.tcvrsByChannel.values()].flat();
     state.allSites = [...new Set(tcvrs.map(siteOf))].sort();
     renderChecklists();
@@ -334,7 +348,7 @@ function safeName(s: string) {
 
 function exportView() {
   if (!state.model) return;
-  const events = eventsForChannels(state.events, state.allChannels, state.channels ? [...state.channels] : null);
+  const events = eventsForChannels(state.events, state.allChannels, state.channels ? [...state.channels] : null, state.assignments);
   const v: ViewFile = {
     format: VIEW_FORMAT,
     version: 1,
@@ -345,7 +359,8 @@ function exportView() {
     window: { end: timeline.end, span: timeline.span },
     expanded: [...state.expanded],
     pinned: [...state.pinned],
-    channels: state.allChannels,
+    channels: state.allChannels.filter((c) => !isUnassigned(c)),
+    assignments: state.assignments,
     events,
   };
   const name = `view_${safeName(state.system)}_${safeName(state.nodeName)}_${fmtDate(state.from)}_${fmtTime(timeline.start).replace(/[:.]/g, '')}.json`;
@@ -370,6 +385,7 @@ async function openView(file: File) {
   state.system = v.system;
   state.nodeName = v.node;
   state.knownChannels = v.channels;
+  state.assignments = v.assignments ?? {};
   state.channels = v.filters.channels ? new Set(v.filters.channels) : null;
   state.sites = v.filters.sites ? new Set(v.filters.sites) : null;
   state.expanded = new Set(v.expanded ?? []);

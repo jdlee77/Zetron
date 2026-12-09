@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ChannelResolver, siteOf } from '../src/channels.ts';
+import { ChannelResolver, siteOf, unassignedRow } from '../src/channels.ts';
 import { buildModel, callMatches, type Call } from '../src/model.ts';
 import { detectLogType, LineParser, parseLine, parseTimestamp, type LogEvent, type LogType } from '../src/parse.ts';
 import { callsToCsv, eventsForChannels, parseTimeOfDay } from '../src/view.ts';
@@ -79,13 +79,26 @@ describe('parsing', () => {
 
 describe('voted channels', () => {
   const r = new ChannelResolver(['LK-Ch1-PD1', 'Ch1-Interop', 'Ch2-LAW2', 'NB-Ch2-Fire', 'Ch3-FIRE']);
-  it('maps transceivers by site prefix and channel number', () => {
+  it('maps transceivers to the channel identifiers in the logs, by prefix and number', () => {
     expect(r.forTransceiver('LK-Alpha-Ch1')).toBe('LK-Ch1-PD1');
     expect(r.forTransceiver('Edson-Ch1')).toBe('Ch1-Interop');
     expect(r.forTransceiver('Bennett-Ch2')).toBe('Ch2-LAW2');
     expect(r.forTransceiver('NB-DHS-Ch2')).toBe('NB-Ch2-Fire');
-    expect(r.forTransceiver('LK-Tribe-Ch4')).toBe('LK-Ch4');
-    expect(r.forTransceiver('Hood-Ch7')).toBe('Ch7');
+  });
+
+  it('never invents a channel label', () => {
+    expect(r.forTransceiver('LK-Tribe-Ch4')).toBe('Unassigned · LK-Tribe-Ch4');
+    expect(r.forTransceiver('Hood-Ch7')).toBe(unassignedRow('Hood-Ch7'));
+    const ambiguous = new ChannelResolver(['Ch3-FIRE', 'Ch3-EMS']);
+    expect(ambiguous.forTransceiver('Hood-Ch3')).toBe(unassignedRow('Hood-Ch3'));
+  });
+
+  it('prefers what the logs state over naming', () => {
+    const s = new ChannelResolver(['Ch3-FIRE', 'Ch3-EMS', 'XX-Ch9-Main'], { 'Golf-Ch3': 'Ch3-EMS', 'XX-Alpha-Ch9': 'Ch3-FIRE' });
+    expect(s.forTransceiver('Golf-Ch3')).toBe('Ch3-EMS');
+    // Another site in the same group and channel number follows the stated one.
+    expect(s.forTransceiver('Hotel-Ch3')).toBe('Ch3-EMS');
+    expect(s.forTransceiver('XX-Bravo-Ch9')).toBe('Ch3-FIRE');
   });
   it('maps console interfaces to their channel', () => {
     expect(r.forConsole('Ch2-LAW2')).toBe('Ch2-LAW2');
@@ -105,7 +118,7 @@ describe('calls', () => {
       'Ch2-LAW2 Radio',
       'Ch2-LAW2 Console',
       'LK-Ch1-PD1 Radio',
-      'LK-Ch4 Radio',
+      'Unassigned · LK-Bravo-Ch4 Radio',
     ]);
   });
 
@@ -135,6 +148,20 @@ describe('calls', () => {
     const c = byStart('10:00:12.000');
     expect(c).toMatchObject({ origin: 'Console', traffic: 'Analog', nac: '0x000', end: at('10:00:13.400') });
     expect(c.heardBy).toEqual([]);
+  });
+
+  it('learns channel assignments the logs state', () => {
+    expect(model.tcvrsByChannel.get('Ch3-FIRE')).toEqual(['Golf-Ch9']);
+    expect(model.tcvrsByChannel.get('LK-Ch1-PD1')).toEqual(['LK-Alpha-Ch1']);
+  });
+
+  it('uses assignments learned from other imports in the same System', () => {
+    const vfOnly = buildModel(parseAll(VF, 'VF'), ['Ch9-Other'], { 'LK-Bravo-Ch4': 'Ch9-Other' });
+    expect(vfOnly.calls.map((c) => c.channel)).toContain('Ch9-Other');
+  });
+
+  it('records the console interface a console call came through', () => {
+    expect(byStart('10:00:12.000').via).toBe('DFSI-Ch2-LAW2');
   });
 
   it('builds calls from the voter alone when there is no BSC log', () => {
@@ -199,7 +226,7 @@ describe('exports and times', () => {
     const { calls } = buildModel(allEvents());
     const csv = callsToCsv(calls, 'My, System', 'Node 1').split('\r\n');
     expect(csv[0]).toMatch(/^System,Node,Date,Start,End/);
-    expect(csv[1]).toMatch(/^"My, System",Node 1,2026-03-01,10:00:05.000,10:00:09.500,4.500,Ch2-LAW2,Radio,Analog,CTCSS,1799,,Alpha → Bravo,/);
+    expect(csv[1]).toMatch(/^"My, System",Node 1,2026-03-01,10:00:05.000,10:00:09.500,4.500,Ch2-LAW2,Radio,Analog,CTCSS,1799,,,Alpha → Bravo,/);
   });
 
   it('exports only the chosen channels, and the result rebuilds the same calls', () => {

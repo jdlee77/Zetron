@@ -503,6 +503,7 @@ export class Timeline {
       `<b>${esc(channel)}</b> · ${esc(c.origin === 'Console' ? 'Console' : trafficLabel(c))}${c.code !== undefined ? ` (${c.squelch === 'CDCSS' ? 'code' : 'tone'} ${c.code})` : ''}`,
       `${fmtTime(c.start)} – ${fmtTime(c.end)} (${fmtDuration(c.end - c.start)})${c.open ? ' · still active at end of log' : ''}`,
     ];
+    if (c.via) rows.push(`Console interface: ${esc(c.via)}`);
     if (c.selected.length) rows.push(`Selected: ${esc(selectedSummary(c))}`);
     if (c.heardBy.length) rows.push(`Heard by: ${esc(siteList(c.heardBy).join(', '))}`);
     if (c.transmitted.length) rows.push(`Transmitted by ${c.transmitted.length} site(s)`);

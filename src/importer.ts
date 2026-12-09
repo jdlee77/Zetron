@@ -2,7 +2,7 @@
 // stores them. Large files (100 MB+) are streamed.
 
 import { getNode, nodeId, openDb, putEvents, putNode, type ImportRecord, type NodeRecord } from './db.ts';
-import { channelsInEvents, transceiversInEvents } from './model.ts';
+import { assignmentsInEvents, channelsInEvents, transceiversInEvents } from './model.ts';
 import { detectLogType, LineParser, type LogEvent, type LogType } from './parse.ts';
 
 export type ImportRequest = { system: string; node: string; files: File[] };
@@ -25,6 +25,7 @@ async function importFile(db: IDBDatabase, id: string, file: File, rec: NodeReco
   const parser = new LineParser(type, id);
   const channels = new Set(rec.channels);
   const tcvrs = new Set(rec.transceivers);
+  const assignments = new Map(Object.entries(rec.assignments ?? {}));
   let batch: LogEvent[] = [];
   let lines = 0;
   let kept = 0;
@@ -36,6 +37,7 @@ async function importFile(db: IDBDatabase, id: string, file: File, rec: NodeReco
     if (!batch.length) return;
     for (const c of channelsInEvents(batch)) channels.add(c);
     for (const t of transceiversInEvents(batch)) tcvrs.add(t);
+    for (const [t, c] of assignmentsInEvents(batch)) assignments.set(t, c);
     for (const e of batch) {
       if (rec.minT === null || e.t < rec.minT) rec.minT = e.t;
       if (rec.maxT === null || e.t > rec.maxT) rec.maxT = e.t;
@@ -73,6 +75,7 @@ async function importFile(db: IDBDatabase, id: string, file: File, rec: NodeReco
 
   rec.channels = [...channels].sort();
   rec.transceivers = [...tcvrs].sort();
+  rec.assignments = Object.fromEntries([...assignments].sort());
   const record: ImportRecord = { file: file.name, type, at: Date.now(), lines, kept, added };
   rec.imports.push(record);
   await putNode(db, rec);
