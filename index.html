@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Voting Log Analyzer</title>
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">
+        <h1>Voting Log Analyzer</h1>
+        <span class="sub">BSC · SF · VF logs</span>
+      </div>
+      <div class="actions">
+        <button id="btn-import" class="primary">Import logs…</button>
+        <button id="btn-open-view">Open View…</button>
+        <button id="btn-export-view" disabled>Export View (.json)</button>
+        <button id="btn-export-csv" disabled>Export Calls (.csv)</button>
+        <button id="btn-manage">Manage data</button>
+      </div>
+    </header>
+
+    <div id="view-banner" class="banner" hidden>
+      <span id="view-banner-text"></span>
+      <button id="btn-close-view">Close View</button>
+    </div>
+
+    <div class="layout">
+      <aside class="filters">
+        <section>
+          <label>System <select id="f-system"></select></label>
+          <label>Node <select id="f-node"></select></label>
+        </section>
+        <section>
+          <label>Date <select id="f-date"></select></label>
+          <div class="row2">
+            <label>From <input id="f-from" placeholder="hh:mm:ss.sss" value="00:00:00.000" /></label>
+            <label>To <input id="f-to" placeholder="hh:mm:ss.sss" value="23:59:59.999" /></label>
+          </div>
+          <button id="btn-apply" class="primary wide">Apply</button>
+          <p id="f-error" class="error" hidden></p>
+        </section>
+        <section>
+          <div class="list-head">
+            <h3>Voted Channels</h3>
+            <span><a href="#" data-all="f-channels">all</a> · <a href="#" data-none="f-channels">none</a></span>
+          </div>
+          <div id="f-channels" class="checklist"></div>
+        </section>
+        <section>
+          <div class="list-head">
+            <h3>Sites</h3>
+            <span><a href="#" data-all="f-sites">all</a> · <a href="#" data-none="f-sites">none</a></span>
+          </div>
+          <input id="f-site-search" placeholder="Search sites" />
+          <div id="f-sites" class="checklist"></div>
+        </section>
+        <section class="legend">
+          <h3>Legend</h3>
+          <div><i style="background: #14907c"></i>Analog CTCSS</div>
+          <div><i style="background: #2f62c9"></i>Analog CDCSS</div>
+          <div><i style="background: #d97706"></i>Digital</div>
+          <div><i style="background: #7c4dbd"></i>Console (dispatch)</div>
+          <div><i style="background: #16181d"></i>Selected (darker = more % voted)</div>
+          <div><i style="background: #b7bcc4"></i>Heard, not selected</div>
+          <div><i style="background: #2f7de1"></i>Simulcast transmit</div>
+          <div><b style="color: #e8590c">▼</b> Late start <b style="color: #d6336c">◆</b> Alarm <b style="color: #c92a2a">|</b> Sync lost</div>
+          <p class="hint">Bar height = usable quality. Click a channel name to expand its sites, ☆ to pin it. Scroll to zoom, drag or Shift+scroll to move.</p>
+        </section>
+      </aside>
+
+      <main>
+        <div class="tl-toolbar">
+          <div class="spans" id="spans"></div>
+          <label class="jump">Jump to <input id="jump" placeholder="hh:mm:ss.sss" /></label>
+          <span id="window-label" class="window-label"></span>
+        </div>
+        <input id="slider" type="range" min="0" max="1000" value="1000" class="slider" />
+        <div id="timeline"></div>
+        <div class="calls-head">
+          <h2>Calls <span id="call-count"></span></h2>
+        </div>
+        <div class="calls-wrap">
+          <table class="calls">
+            <thead>
+              <tr>
+                <th>Start</th><th>End</th><th>Dur.</th><th>Voted Channel</th><th>Type</th><th>Tone/Code</th>
+                <th>Selected Site(s)</th><th>Heard by</th><th>Tx sites</th><th>Flags</th>
+              </tr>
+            </thead>
+            <tbody id="calls-body"></tbody>
+          </table>
+        </div>
+      </main>
+    </div>
+
+    <dialog id="dlg-import">
+      <form method="dialog" id="import-form">
+        <h2>Import logs</h2>
+        <p class="hint">Logs are read on this computer and stored in this browser only. Lines already imported are skipped, so you can re-import a log that has grown.</p>
+        <label>System <input id="imp-system" list="dl-systems" required placeholder="e.g. Coos County" /></label>
+        <label>Node <input id="imp-node" list="dl-nodes" required placeholder="e.g. Node 2" /></label>
+        <datalist id="dl-systems"></datalist>
+        <datalist id="dl-nodes"></datalist>
+        <label>Log files (BSC.log, SF.log, VF.log) <input id="imp-files" type="file" multiple required /></label>
+        <div id="imp-progress" class="progress"></div>
+        <div class="dlg-actions">
+          <button value="cancel" formnovalidate id="imp-cancel">Close</button>
+          <button id="imp-go" class="primary" value="default">Import</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="dlg-manage">
+      <form method="dialog">
+        <h2>Manage data</h2>
+        <p id="storage-usage" class="hint"></p>
+        <div id="manage-list"></div>
+        <h3>Delete a date range</h3>
+        <div class="row3">
+          <label>Node <select id="del-node"></select></label>
+          <label>From date <input id="del-from" type="date" /></label>
+          <label>To date <input id="del-to" type="date" /></label>
+        </div>
+        <button id="btn-del-range" type="button" class="danger">Delete range</button>
+        <p id="manage-msg" class="hint"></p>
+        <div class="dlg-actions"><button value="close">Close</button></div>
+      </form>
+    </dialog>
+
+    <input id="view-file" type="file" accept=".json,application/json" hidden />
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

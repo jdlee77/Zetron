@@ -1,1 +1,49 @@
-# Zetron
+# Zetron Voting Log Analyzer
+
+A browser app for reading the logs a Zetron voting and simulcast system writes (**BSC.log**, **SF.log**, **VF.log**) and seeing, for every call:
+
+- which Sites **heard** it, and how well (per-second quality, like the Voting Function Monitor's bars)
+- which Site the voter **selected** for best audio, including changes mid-call
+- whether it was **Analog** (CTCSS / CDCSS, with the tone or code) or **Digital**, and whether it came from a radio or a dispatch **console**
+- which Sites **transmitted** it in the simulcast, with late starts, sync losses and alarms flagged
+
+Filter by System, Node, date, time (`hh:mm:ss.sss`), Voted Channels and Sites. Export what you're looking at as a **View** (`.json`, opens in the app without the logs) or the call list as **CSV**.
+
+## Privacy
+
+Everything runs in your browser. Log files are read on your computer and stored in the browser's own storage (IndexedDB); nothing is uploaded. See [docs/adr/0001-browser-only-storage.md](docs/adr/0001-browser-only-storage.md).
+
+## Using it
+
+- **Online:** open the GitHub Pages site for this repository.
+- **Offline:** download `index.html` from a build (or run `npm run build` and take `dist/index.html`) and open it in Chrome or Edge. It is a single self-contained file.
+
+1. **Import logs…** → choose (or type) the System and Node, pick the BSC/SF/VF files, Import. Re-importing a log that has grown adds only the new lines.
+2. Pick a date and optionally a time range, then **Apply**.
+3. The timeline shows one row per Voted Channel, newest at the right. Click a channel name to expand its Sites; ☆ pins it to the top. Scroll to zoom (10 s – 24 h), drag or Shift+scroll to move, or type a time in **Jump to**.
+4. Click a call in the timeline or the list to see its details.
+
+**Reading an expanded Site row:** bar height is usable quality; dark bars are when the voter selected that Site (darker = higher % voted), grey bars are heard but not selected. The blue strip underneath is the Site's simulcast transmit; ▼ marks a late start, | a sync loss, ◆ an alarm.
+
+## How the logs are read
+
+| Log | Used for |
+|---|---|
+| BSC.log | Call start/stop per Voted Channel, CTCSS tone / CDCSS code, console (DFSI) transmits, alarms |
+| VF.log | Which Transceivers heard the call, Selected Site changes, per-second quality and % voted (`Active Receiver Output`) |
+| SF.log | Simulcast transmit per Site, late starts, sync lost, Tx failures |
+
+Network statistics lines (`TX Retry Stats`, `STATS_UPDATE`), about 85% of each file, are skipped. Log times are shown exactly as logged; no time-zone conversion.
+
+VF.log does not say which Voted Channel a Transceiver belongs to, so it is inferred from names: `CB-Blossom-Ch1` → `CB-Ch1-PD1` (matching prefix and channel number), `Bennett-Ch2` → `Ch2-LAW2` (no prefix). Terms are defined in [CONTEXT.md](CONTEXT.md).
+
+## Development
+
+```bash
+npm install
+npm run dev      # local dev server
+npm test         # unit tests
+npm run build    # dist/index.html
+```
+
+Pushing to `main` runs the tests and deploys to GitHub Pages.
