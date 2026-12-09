@@ -208,7 +208,8 @@ export class Timeline {
 
     if (!this.model || !this.rows.length) {
       ctx.fillStyle = COLORS.muted;
-      ctx.fillText(this.model ? 'No channels selected.' : 'Import logs or open a View to begin.', 16, 30);
+      const empty = !this.model || (!this.model.channels.length && !this.opts?.channels.length);
+      ctx.fillText(empty ? 'No data yet: use "Import logs…" to load BSC, SF and VF logs, or "Open View…" for an exported View.' : 'No channels selected.', 16, 30);
       return;
     }
 
