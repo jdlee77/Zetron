@@ -3,6 +3,7 @@
 import { ChannelResolver, isChannelName, isTransceiverName, siteOf } from './channels.ts';
 import { trafficLabel, type Call } from './model.ts';
 import type { ChannelMapRow } from './channelmap.ts';
+import type { SitePositions } from './sites.ts';
 import type { LogEvent } from './parse.ts';
 
 export const VIEW_FORMAT = 'zetron-voting-view';
@@ -30,6 +31,8 @@ export interface ViewFile {
   assignments?: Record<string, string>;
   /** The System's Channel Map, if one was set. */
   channelMap?: ChannelMapRow[];
+  /** Where each Site is, if placed. */
+  sites?: SitePositions;
   events: LogEvent[];
 }
 

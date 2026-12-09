@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto';
 import { describe, expect, it } from 'vitest';
-import { deleteEvents, getEvents, nodeDates, nodeExtent, openDb, putEvents } from '../src/db.ts';
+import { deleteEvents, getEvents, getSystem, nodeDates, nodeExtent, openDb, putEvents, updateSystem } from '../src/db.ts';
 import { LineParser, type LogEvent } from '../src/parse.ts';
 import { VF } from './fixtures.ts';
 
@@ -35,6 +35,18 @@ describe('storage', () => {
     expect(await deleteEvents(db, 'S::B', day, day + 86_400_000 - 1)).toBe(events.length);
     expect(await nodeExtent(db, 'S::B')).toBeNull();
     expect((await getEvents(db, 'S::C', 0, Infinity)).length).toBe(events.length);
+    db.close();
+  });
+
+  it('keeps Site positions when the Channel Map changes, and the map when positions change', async () => {
+    const db = await openDb();
+    await updateSystem(db, 'Sys', { channelMap: [{ channel: 'Ch1', label: 'A-Ch1' }] });
+    await updateSystem(db, 'Sys', { sites: { A: { lat: 1, lon: 2 } } });
+    expect((await getSystem(db, 'Sys'))?.channelMap).toHaveLength(1);
+    await updateSystem(db, 'Sys', { channelMap: [] });
+    expect((await getSystem(db, 'Sys'))?.sites).toEqual({ A: { lat: 1, lon: 2 } });
+    await updateSystem(db, 'Sys', { sites: {} });
+    expect(await getSystem(db, 'Sys')).toBeUndefined();
     db.close();
   });
 });

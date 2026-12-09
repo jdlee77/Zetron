@@ -1,5 +1,6 @@
 // Browser storage (IndexedDB). See docs/adr/0001-browser-only-storage.md.
 
+import type { SitePositions } from './sites.ts';
 import type { ChannelMapRow } from './channelmap.ts';
 import type { LogEvent, LogType } from './parse.ts';
 
@@ -33,6 +34,8 @@ const DB_VERSION = 2;
 export interface SystemRecord {
   system: string;
   channelMap: ChannelMapRow[];
+  /** Where each Site is, for the map. */
+  sites?: SitePositions;
   updatedAt: number;
 }
 
@@ -185,6 +188,17 @@ export async function getSystem(db: IDBDatabase, system: string): Promise<System
 export async function putSystem(db: IDBDatabase, rec: SystemRecord): Promise<void> {
   const tx = db.transaction('systems', 'readwrite');
   tx.objectStore('systems').put(rec);
+  await done(tx);
+}
+
+/** Changes part of a System's record, keeping the rest; drops the record once it holds nothing. */
+export async function updateSystem(db: IDBDatabase, system: string, change: Partial<Omit<SystemRecord, 'system' | 'updatedAt'>>): Promise<void> {
+  const tx = db.transaction('systems', 'readwrite');
+  const store = tx.objectStore('systems');
+  const cur = ((await req(store.get(system) as IDBRequest<SystemRecord | undefined>)) ?? { system, channelMap: [] }) as SystemRecord;
+  const next: SystemRecord = { ...cur, ...change, system, updatedAt: Date.now() };
+  if (!next.channelMap.length && !Object.keys(next.sites ?? {}).length) store.delete(system);
+  else store.put(next);
   await done(tx);
 }
 

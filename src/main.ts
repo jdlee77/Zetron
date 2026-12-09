@@ -1,11 +1,13 @@
 import './styles.css';
 import { channelMapAssignments, channelMapToCsv, parseChannelMap, type ChannelMapRow } from './channelmap.ts';
 import { isUnassigned, siteOf } from './channels.ts';
-import { deleteEvents, deleteSystem, getEvents, getSystem, listNodes, nodeDates, openDb, putSystem, storageUsage, type NodeRecord } from './db.ts';
+import { deleteEvents, getEvents, getSystem, listNodes, nodeDates, openDb, storageUsage, updateSystem, type NodeRecord } from './db.ts';
 import { runImport as runImportHere, type ImportMessage, type ImportRequest } from './importer.ts';
 import ImportWorker from './import.worker.ts?worker&inline';
 import { buildModel, callMatches, type Call, type Model } from './model.ts';
 import type { LogEvent } from './parse.ts';
+import { SiteMap } from './sitemap.ts';
+import { parseSitePositions, sitePositionsToCsv, siteStatesAt, siteStatesForCall, siteTotals, type SitePositions } from './sites.ts';
 import { callColor, esc, MAX_SPAN, Timeline } from './timeline.ts';
 import {
   callsToCsv, callTypeLabel, download, eventsForChannels, fmtDate, fmtDateTime, fmtDuration, fmtTime, parseDate,
@@ -42,16 +44,31 @@ interface State {
   expanded: Set<string>;
   pinned: Set<string>;
   selectedCall: string | null;
+  /** The System's Site positions. */
+  positions: SitePositions;
+  /** Time under the pointer on the timeline. */
+  hoverT: number | null;
+  /** Call the map shows until the window moves. */
+  mapCall: string | null;
 }
 
 const state: State = {
   db: null, nodes: [], source: 'db', view: null, nodeId: null, system: '', nodeName: '', knownChannels: [], assignments: {}, channelMap: [], events: [], model: null,
   from: 0, to: 0, channels: null, sites: null, allChannels: [], allSites: [], calls: [], expanded: new Set(), pinned: new Set(), selectedCall: null,
+  positions: {}, hoverT: null, mapCall: null,
 };
 
 const timeline = new Timeline($('timeline'), {
   onSelectCall: (c) => selectCall(c, false),
-  onWindowChange: syncWindowControls,
+  onWindowChange: () => {
+    syncWindowControls();
+    state.mapCall = null;
+    updateMap();
+  },
+  onHover: (t) => {
+    state.hoverT = t;
+    updateMap();
+  },
   onToggleExpand: (ch) => {
     toggle(state.expanded, ch);
     saveUi();
@@ -123,7 +140,9 @@ async function onNodeChange() {
   // Channel identifiers and stated mappings are shared by every Node in the System.
   // The System's Channel Map, when set, overrides what the logs suggest.
   const sameSystem = state.nodes.filter((n) => rec && n.system === rec.system);
-  state.channelMap = rec ? ((await getSystem(state.db!, rec.system))?.channelMap ?? []) : [];
+  const sysRec = rec ? await getSystem(state.db!, rec.system) : undefined;
+  state.channelMap = sysRec?.channelMap ?? [];
+  state.positions = sysRec?.sites ?? {};
   setSystemChannels(sameSystem.flatMap((n) => n.channels), Object.assign({}, ...sameSystem.map((n) => n.assignments ?? {})));
   state.channels = null;
   state.sites = null;
@@ -231,6 +250,9 @@ function render() {
   const has = !!state.model && (state.source === 'view' || !!state.nodeId);
   $<HTMLButtonElement>('btn-export-view').disabled = !has;
   $<HTMLButtonElement>('btn-export-csv').disabled = !has || !state.calls.length;
+  renderMapChannels();
+  siteMap.setSites(state.allSites, state.positions);
+  updateMap();
 }
 
 function visibleChannels(): string[] {
@@ -327,6 +349,8 @@ function selectCall(c: Call, moveTimeline: boolean) {
     row.classList.add('sel');
     if (!moveTimeline) row.scrollIntoView({ block: 'nearest' });
   }
+  state.mapCall = c.id;
+  updateMap();
 }
 
 // ---------- Window controls ----------
@@ -392,6 +416,7 @@ function exportView() {
     channels: state.allChannels.filter((c) => !isUnassigned(c)),
     assignments: state.assignments,
     channelMap: state.channelMap,
+    sites: Object.keys(state.positions).length ? state.positions : undefined,
     events,
   };
   const name = `view_${safeName(state.system)}_${safeName(state.nodeName)}_${fmtDate(state.from)}_${fmtTime(timeline.start).replace(/[:.]/g, '')}.json`;
@@ -416,6 +441,7 @@ async function openView(file: File) {
   state.system = v.system;
   state.nodeName = v.node;
   state.channelMap = v.channelMap ?? [];
+  state.positions = v.sites ?? {};
   setSystemChannels(v.channels, v.assignments ?? {});
   state.channels = v.filters.channels ? new Set(v.filters.channels) : null;
   state.sites = v.filters.sites ? new Set(v.filters.sites) : null;
@@ -423,7 +449,8 @@ async function openView(file: File) {
   state.pinned = new Set(v.pinned ?? []);
   $('view-banner-text').textContent = `Viewing exported file "${file.name}" — ${v.system} / ${v.node}, exported ${fmtDateTime(Date.parse(v.exportedAt))} UTC. Nothing here is saved.`;
   $('view-banner').hidden = false;
-  for (const id of ['f-system', 'f-node', 'btn-import']) $<HTMLInputElement>(id).disabled = true;
+  for (const id of ['f-system', 'f-node', 'btn-import', 'm-edit', 'm-import']) $<HTMLInputElement>(id).disabled = true;
+  setPlacing(false);
   fillSelect($('f-date'), [[fmtDate(v.filters.from), fmtDate(v.filters.from)]]);
   $<HTMLInputElement>('f-from').value = fmtTime(v.filters.from);
   $<HTMLInputElement>('f-to').value = fmtTime(v.filters.to);
@@ -442,7 +469,7 @@ async function closeView() {
   state.source = 'db';
   state.view = null;
   $('view-banner').hidden = true;
-  for (const id of ['f-system', 'f-node', 'btn-import']) $<HTMLInputElement>(id).disabled = false;
+  for (const id of ['f-system', 'f-node', 'btn-import', 'm-edit', 'm-import']) $<HTMLInputElement>(id).disabled = false;
   $<HTMLInputElement>('f-from').value = '00:00:00.000';
   $<HTMLInputElement>('f-to').value = '23:59:59.999';
   await refreshNodes();
@@ -623,7 +650,7 @@ function setupChannelMap() {
       status.innerHTML = '<span class="error">Not saved: no rows. Use Remove map to clear it.</span>';
       return;
     }
-    await putSystem(state.db!, { system, channelMap: rows, updatedAt: Date.now() });
+    await updateSystem(state.db!, system, { channelMap: rows });
     await renderMapEditor();
     if (system === state.system) await reloadSystemChannels();
   });
@@ -634,7 +661,7 @@ function setupChannelMap() {
   $('map-remove').addEventListener('click', async () => {
     const system = $<HTMLSelectElement>('map-system').value;
     if (!system || !confirm(`Remove the Channel Map for "${system}"? Channels will be worked out from the logs again.`)) return;
-    await deleteSystem(state.db!, system);
+    await updateSystem(state.db!, system, { channelMap: [] }); // Site positions stay
     await renderMapEditor();
     if (system === state.system) await reloadSystemChannels();
   });
@@ -733,12 +760,180 @@ function setupFilters() {
   $('btn-close-view').addEventListener('click', closeView);
 }
 
+// ---------- Site map ----------
+
+const siteMap = new SiteMap($('sitemap'), $('m-edit-box'), $('m-hint'), { onPositionsChange: savePositions });
+let mapFrame = 0;
+let lastSystemOnMap: string | null = null;
+
+function mapShown() {
+  return !$('tl-row').classList.contains('no-map');
+}
+
+/** Voted Channels the map shows: the one picked, or every channel shown on the timeline. */
+function mapChannels(): string[] {
+  const v = $<HTMLSelectElement>('m-channel').value;
+  return v ? [v] : visibleChannels();
+}
+
+function renderMapChannels() {
+  const sel = $<HTMLSelectElement>('m-channel');
+  const cur = sel.value;
+  fillSelect(sel, [['', 'All shown channels'], ...visibleChannels().map((c): [string, string] => [c, c])], cur);
+  // A new System starts zoomed to its own Sites.
+  const key = `${state.source}:${state.system}`;
+  if (key !== lastSystemOnMap) {
+    lastSystemOnMap = key;
+    siteMap.setSites(state.allSites, state.positions);
+    siteMap.fit();
+  }
+}
+
+function updateMap() {
+  cancelAnimationFrame(mapFrame);
+  mapFrame = requestAnimationFrame(drawMap);
+}
+
+function setCursor(t: number | null) {
+  if (timeline.cursor === t) return;
+  timeline.cursor = t;
+  timeline.render();
+}
+
+function drawMap() {
+  const label = $('m-time');
+  const m = state.model;
+  if (!mapShown() || !m) {
+    if (!m) {
+      siteMap.showStates(new Map(), [0, 1]);
+      label.textContent = '';
+    }
+    setCursor(null);
+    return;
+  }
+  const chans = mapChannels();
+  if ($<HTMLSelectElement>('m-mode').value === 'totals') {
+    const set = new Set(chans);
+    const calls = state.calls.filter((c) => set.has(c.channel) && c.end >= timeline.start && c.start <= timeline.end);
+    siteMap.showTotals(siteTotals(calls));
+    label.textContent = `Totals over ${calls.length.toLocaleString()} call(s) in view, ${fmtTime(timeline.start)} – ${fmtTime(timeline.end)}`;
+    setCursor(null);
+    return;
+  }
+  const call = state.hoverT === null && state.mapCall ? state.calls.find((c) => c.id === state.mapCall) : undefined;
+  if (call) {
+    siteMap.showStates(siteStatesForCall(call), m.qRange);
+    label.textContent = `Call on ${call.channel}, ${fmtTime(call.start)} – ${fmtTime(call.end)}: every Site that was selected, heard or transmitting`;
+    setCursor(null);
+    return;
+  }
+  const t = state.hoverT ?? timeline.end;
+  const states = siteStatesAt(m, t, chans);
+  siteMap.showStates(states, m.qRange);
+  let sel = 0;
+  let heard = 0;
+  for (const s of states.values()) {
+    if (s.selected) sel++;
+    if (s.heard) heard++;
+  }
+  label.textContent = `${fmtDate(t)} ${fmtTime(t)} ${state.hoverT === null ? '(right edge)' : '(pointer)'} · ${sel} selected · ${heard} hearing`;
+  setCursor(t);
+}
+
+async function savePositions(p: SitePositions) {
+  state.positions = p;
+  updateMap();
+  if (state.source !== 'db' || !state.system || !state.db) return;
+  await updateSystem(state.db, state.system, { sites: p });
+  $('m-status').textContent = `Saved for ${state.system}.`;
+}
+
+function setPlacing(on: boolean) {
+  $('m-edit').classList.toggle('on', on);
+  siteMap.setEditing(on);
+  if (on) stopPlay();
+}
+
+let playing = 0;
+let playLast = 0;
+
+function stopPlay() {
+  cancelAnimationFrame(playing);
+  playing = 0;
+  $('m-play').textContent = '▶';
+}
+
+function startPlay() {
+  if (!state.model) return;
+  if (timeline.end >= state.to) timeline.setWindow(state.from + timeline.span, timeline.span);
+  $('m-play').textContent = '⏸';
+  playLast = performance.now();
+  const step = (now: number) => {
+    const speed = +$<HTMLSelectElement>('m-speed').value;
+    const end = Math.min(state.to, timeline.end + (now - playLast) * speed);
+    playLast = now;
+    timeline.setWindow(end, timeline.span);
+    if (end >= state.to) return stopPlay();
+    playing = requestAnimationFrame(step);
+  };
+  playing = requestAnimationFrame(step);
+}
+
+function setupMap() {
+  const row = $('tl-row');
+  const hidden = localStorage.getItem('zva:map') === 'off';
+  row.classList.toggle('no-map', hidden);
+  $('btn-map').classList.toggle('on', !hidden);
+  $('btn-map').addEventListener('click', () => {
+    const nowHidden = row.classList.toggle('no-map');
+    $('btn-map').classList.toggle('on', !nowHidden);
+    localStorage.setItem('zva:map', nowHidden ? 'off' : 'on');
+    if (nowHidden) stopPlay();
+    requestAnimationFrame(() => {
+      siteMap.invalidate();
+      timeline.render();
+      updateMap();
+    });
+  });
+  $('m-mode').addEventListener('change', updateMap);
+  $('m-channel').addEventListener('change', updateMap);
+  $<HTMLInputElement>('m-labels').addEventListener('change', () => siteMap.setLabels($<HTMLInputElement>('m-labels').checked));
+  $('m-edit').addEventListener('click', () => setPlacing(!$('m-edit').classList.contains('on')));
+  $('m-play').addEventListener('click', () => (playing ? stopPlay() : startPlay()));
+  $('m-fit').addEventListener('click', () => siteMap.fit());
+  $('m-import').addEventListener('click', () => $('m-file').click());
+  $('m-file').addEventListener('change', async () => {
+    const f = $<HTMLInputElement>('m-file').files?.[0];
+    $<HTMLInputElement>('m-file').value = '';
+    if (!f) return;
+    const { positions, errors } = parseSitePositions(await f.text());
+    const n = Object.keys(positions).length;
+    if (!n) {
+      $('m-status').innerHTML = `<span class="error">Nothing imported from ${esc(f.name)}. ${esc(errors.slice(0, 3).join(' '))}</span>`;
+      return;
+    }
+    const next = { ...state.positions, ...positions };
+    siteMap.setSites(state.allSites, next);
+    siteMap.fit();
+    await savePositions(next);
+    $('m-status').innerHTML = `Imported ${n} Site position(s) from ${esc(f.name)}${errors.length ? `; <span class="error">${errors.length} line(s) skipped</span>` : ''}.`;
+  });
+  $('m-export').addEventListener('click', () => {
+    if (!Object.keys(state.positions).length) {
+      $('m-status').textContent = 'No Sites placed yet.';
+      return;
+    }
+    download(`site-positions_${safeName(state.system || 'system')}.csv`, sitePositionsToCsv(state.positions), 'text/csv');
+  });
+}
+
 async function main() {
   setupWindowControls();
   setupFilters();
   setupImport();
   setupManage();
   setupChannelMap();
+  setupMap();
   timeline.span = 200_000;
   syncWindowControls();
   try {
