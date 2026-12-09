@@ -11,7 +11,7 @@ Filter by System, Node, date, time (`hh:mm:ss.sss`), Voted Channels and Sites. E
 
 ## Try it with demo data
 
-**Import logs… → Load demo data** generates a fictional radio system set in Coos County, Oregon, imports it and opens on a featured incident. It covers both analog squelch types, digital, console, mid-call handoffs, simulcast late starts, sync losses, alarms and a placed map. The same files are in [`sample/`](sample/) to share or import by hand; see [sample/README.md](sample/README.md). All of it is made up.
+**Import logs… → Load demo data** (also in **Manage data**) generates a fictional radio system set in Coos County, Oregon, imports it and opens on a featured incident. It covers both analog squelch types, digital, console, mid-call handoffs, simulcast late starts, sync losses, alarms and a placed map. The same files are in [`sample/`](sample/) to share or import by hand; see [sample/README.md](sample/README.md). All of it is made up.
 
 ## Privacy
 
