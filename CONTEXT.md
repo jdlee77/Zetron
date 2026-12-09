@@ -1,47 +1,62 @@
 # Zetron Voting Log Analyzer
 
-Turns the log files written by a Zetron voting and simulcast system into a searchable record of radio traffic: which sites heard each call, which site the voter selected, and whether the call was analog or digital.
+Turns the log files written by a Zetron voting and simulcast system into a searchable record of radio traffic: which Sites heard each Call, which Site the voter selected, which Sites transmitted it, and whether it was analog or digital.
 
 ## Radio system
 
+**System**:
+One complete radio network (e.g. a county's dispatch system), made up of one or more Nodes.
+
 **Node**:
-One voting controller in the system; each Node votes for its own set of Channels.
+One voting controller within a System. Each Log File comes from exactly one Node.
 
 **Site**:
-A physical radio location with a receiver, such as Slide, Hood or Edson.
+A physical radio location, such as Slide, Hood or CB-Blossom.
 _Avoid_: tower, location
 
-**Channel**:
-A radio channel carried by one or more Sites, such as Ch1.
+**Voted Channel**:
+A logical channel the Node votes on, named as the BSC log names it (e.g. `Ch2-LAW2`, `CB-Ch1-PD1`). Several Sites feed one Voted Channel.
+_Avoid_: channel (on its own), talkgroup
 
 **Transceiver**:
-One Site's radio on one Channel, named `<Site>-<Channel>` (e.g. `Slide-Ch1`).
+One Site's radio on one Voted Channel, named `<Site>-Ch<n>` (e.g. `Slide-Ch2`).
 _Avoid_: receiver, voter input
 
 **Call**:
-One radio keyed up on one Channel, from first audio to last.
+One radio keyed up on one Voted Channel, from first audio to last.
 _Avoid_: transmission, traffic, keyup
 
 **Traffic Type**:
-Whether a Call is Analog or Digital.
+Whether a Call is Analog or Digital. Analog Calls carry a squelch sub-type: CTCSS (tone) or CDCSS (digital code).
 
 ## Voting
 
 **Heard**:
-A Transceiver is said to have heard a Call when it reported usable audio during that Call.
+A Transceiver heard a Call when it reported voice detected during that Call.
+
+**Vote Sample**:
+The once-a-second report for each Transceiver of its usable quality and the percentage of that second it was voted.
 
 **Selected Site**:
 The Transceiver the voter chose as best audio at a given moment. It can change mid-Call.
 _Avoid_: winner, voted site
 
+## Simulcast
+
+**Simulcast Transmit**:
+A Site transmitting a Call back out on its Voted Channel as part of the simulcast.
+
+**Late Start**:
+A Site that began its Simulcast Transmit after the rest of the Sites.
+
 ## Logs
 
 **Log File**:
-A file written by the system in one of three types: BSC.log, SF.log (Simulcast Function) or VF.log (Voting Function).
+A file written by a Node, in one of three types: BSC.log (Base Station Controller), SF.log (Simulcast Function) or VF.log (Voting Function).
 
 **Import**:
-Loading a Log File into the analyzer. Lines already imported are skipped, so re-importing a growing log adds only the new lines.
+Loading a Log File into the analyzer for a chosen System and Node. Lines already imported are skipped, so re-importing a growing log adds only the new lines.
 _Avoid_: upload, amend
 
 **View**:
-A chosen set of filters (date, time, Channels, Sites) and the timeline they produce. A View can be exported as a file and reopened.
+A chosen set of filters (System, Node, date, time, Voted Channels, Sites) and the timeline they produce. A View can be exported as a file and reopened.
