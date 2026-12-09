@@ -1,7 +1,8 @@
 import './styles.css';
 import { channelMapAssignments, channelMapToCsv, parseChannelMap, type ChannelMapRow } from './channelmap.ts';
 import { isUnassigned, siteOf } from './channels.ts';
-import { deleteEvents, getEvents, getSystem, listNodes, nodeDates, openDb, storageUsage, updateSystem, type NodeRecord } from './db.ts';
+import { deleteEvents, getEvents, getSystem, listNodes, nodeDates, nodeId, openDb, storageUsage, updateSystem, type NodeRecord } from './db.ts';
+import { DEMO_FEATURE, makeDemo } from './demo.ts';
 import { runImport as runImportHere, type ImportMessage, type ImportRequest } from './importer.ts';
 import ImportWorker from './import.worker.ts?worker&inline';
 import { buildModel, callMatches, type Call, type Model } from './model.ts';
@@ -486,6 +487,9 @@ function setupImport() {
     $<HTMLButtonElement>('imp-go').disabled = false;
     dlg.showModal();
   });
+  $('imp-demo').addEventListener('click', () => {
+    if (state.db) void loadDemo();
+  });
   $('imp-system').addEventListener('input', () => {
     const sys = $<HTMLInputElement>('imp-system').value.trim();
     $('dl-nodes').innerHTML = state.nodes.filter((n) => n.system === sys).map((n) => `<option value="${esc(n.node)}">`).join('');
@@ -502,7 +506,7 @@ function setupImport() {
   });
 }
 
-function runImport(req: ImportRequest) {
+function runImport(req: ImportRequest, after?: () => Promise<void> | void) {
   const box = $('imp-progress');
   const go = $<HTMLButtonElement>('imp-go');
   const cancel = $<HTMLButtonElement>('imp-cancel');
@@ -542,6 +546,7 @@ function runImport(req: ImportRequest) {
       $<HTMLInputElement>('f-to').value = '23:59:59.999';
       state.from = state.to = 0;
       await refreshNodes(m.node);
+      await after?.();
     }
   };
   // A worker keeps the page responsive; some browsers refuse one when the
@@ -569,6 +574,45 @@ function runImport(req: ImportRequest) {
     else void onMessage({ kind: 'error', message: ev.message || 'import worker stopped' });
   };
   worker.postMessage(req);
+}
+
+/** Generates the fictional Coos County System and imports it like any other logs. */
+async function loadDemo() {
+  const btn = $<HTMLButtonElement>('imp-demo');
+  btn.disabled = true;
+  $('imp-progress').textContent = 'Making the demo logs…';
+  await new Promise((r) => setTimeout(r, 20));
+  const demo = makeDemo();
+  // Channel Map and Site positions first, so the first look already uses them.
+  await updateSystem(state.db!, demo.system, { channelMap: demo.channelMap, sites: demo.sites });
+  const queue = [...demo.nodes];
+  const next = async () => {
+    const n = queue.shift();
+    if (n) {
+      $<HTMLInputElement>('imp-system').value = demo.system;
+      $<HTMLInputElement>('imp-node').value = n.node;
+      runImport({ system: demo.system, node: n.node, files: n.files.map((f) => new File([f.text], f.name, { type: 'text/plain' })) }, next);
+      return;
+    }
+    btn.disabled = false;
+    // Open on the busiest minutes: Node 1, a pursuit, a fire and an ambulance at once.
+    fillSelect($('f-date'), [[DEMO_FEATURE.day, DEMO_FEATURE.day]]);
+    await refreshNodes(nodeId(demo.system, demo.nodes[0].node));
+    $<HTMLSelectElement>('f-date').value = DEMO_FEATURE.day;
+    $<HTMLInputElement>('f-from').value = DEMO_FEATURE.from;
+    $<HTMLInputElement>('f-to').value = DEMO_FEATURE.to;
+    await apply(true);
+    const day = parseDate(DEMO_FEATURE.day)!;
+    if (!state.pinned.has('Ch1-SHERIFF')) {
+      state.pinned.add('Ch1-SHERIFF');
+      state.expanded.add('Ch1-SHERIFF');
+      saveUi();
+      redrawTimeline();
+    }
+    timeline.setWindow(day + parseTimeOfDay('14:06:10.000')!, 200_000);
+    $<HTMLDialogElement>('dlg-import').close();
+  };
+  await next();
 }
 
 // ---------- Manage data ----------

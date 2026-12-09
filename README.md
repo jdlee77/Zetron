@@ -9,6 +9,10 @@ A browser app for reading the logs a Zetron voting and simulcast system writes (
 
 Filter by System, Node, date, time (`hh:mm:ss.sss`), Voted Channels and Sites. Export what you're looking at as a **View** (`.json`, opens in the app without the logs) or the call list as **CSV**.
 
+## Try it with demo data
+
+**Import logs… → Load demo data** generates a fictional radio system set in Coos County, Oregon, imports it and opens on a featured incident. It covers both analog squelch types, digital, console, mid-call handoffs, simulcast late starts, sync losses, alarms and a placed map. The same files are in [`sample/`](sample/) to share or import by hand; see [sample/README.md](sample/README.md). All of it is made up.
+
 ## Privacy
 
 Everything runs in your browser. Log files are read on your computer and stored in the browser's own storage (IndexedDB); nothing is uploaded. See [docs/adr/0001-browser-only-storage.md](docs/adr/0001-browser-only-storage.md).
@@ -73,6 +77,7 @@ A Transceiver that none of these place is shown on its own row as `Unassigned ·
 npm install
 npm run dev      # local dev server
 npm test         # unit tests
+npm run sample   # regenerate the demo dataset in sample/
 npm run build    # dist/index.html
 ```
 
