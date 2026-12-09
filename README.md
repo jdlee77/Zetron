@@ -23,7 +23,30 @@ Everything runs in your browser. Log files are read on your computer and stored 
 3. The timeline shows one row per Voted Channel, newest at the right. Click a channel name to expand its Sites; ☆ pins it to the top. Scroll to zoom (10 s – 24 h), drag or Shift+scroll to move, or type a time in **Jump to**.
 4. Click a call in the timeline or the list to see its details.
 
+5. The **Map** beside the timeline shows where the Sites are (hide it with the **Map** button). See below.
+
 **Reading an expanded Site row:** bar height is usable quality; dark bars are when the voter selected that Site (darker = higher % voted), grey bars are heard but not selected. The blue strip underneath is the Site's simulcast transmit; ▼ marks a late start, | a sync loss, ◆ an alarm.
+
+## Site map
+
+The map shows each Site at its position, as it was at the dashed line on the timeline:
+
+- **Live:** the dashed line follows the pointer over the timeline; otherwise it sits at the right edge (newest). Clicking a call shows every Site of that call until the timeline moves. **▶** plays the timeline forward at 1–100×.
+  - large dark circle = Selected Site (darker = higher % voted)
+  - grey circle = heard, larger = better quality
+  - blue ring = simulcast transmitting
+  - small open circle = not hearing
+- **Totals:** over the calls in the visible window: circle size = how many calls the Site heard, darkness = how often it was selected, blue ring = transmitted.
+- The channel picker limits the map to one Voted Channel; by default it uses every channel shown on the timeline.
+
+**Placing Sites.** Click **Place sites**, pick an unplaced Site, then click the map where it is. Drag a pin to move it; click a pin to type its latitude/longitude or remove it. Or **Import positions…** from a CSV:
+
+```
+Site,Latitude,Longitude
+CB-Blossom,43.123456,-124.123456
+```
+
+Positions are saved per System in this browser, included in exported Views, and can be downloaded as the same CSV. The base map is OpenStreetMap when online; offline (or if tiles are blocked) the Sites are drawn on a plain grid.
 
 ## How the logs are read
 

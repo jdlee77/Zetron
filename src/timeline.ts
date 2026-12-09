@@ -32,6 +32,7 @@ export const COLORS = {
   muted: '#6b7280',
   rowAlt: '#f6f7f9',
   selected: '#f59f00',
+  cursor: '#e8590c',
 };
 
 export function callColor(c: Call): string {
@@ -66,6 +67,8 @@ export interface TimelineCallbacks {
   onWindowChange(): void;
   onToggleExpand(channel: string): void;
   onTogglePin(channel: string): void;
+  /** Time under the pointer, or null when the pointer leaves the bars. */
+  onHover?(t: number | null): void;
 }
 
 const TICKS = [100, 200, 500, 1000, 2000, 5000, 10_000, 15_000, 30_000, 60_000, 120_000, 300_000, 600_000, 900_000, 1_800_000, 3_600_000, 7_200_000, 10_800_000, 21_600_000];
@@ -74,6 +77,8 @@ export class Timeline {
   end = 0;
   span = 200_000;
   selectedCallId: string | null = null;
+  /** Time shown on the map, drawn as a dashed line; null for none. */
+  cursor: number | null = null;
 
   private model: Model | null = null;
   private opts: TimelineOptions | null = null;
@@ -111,7 +116,10 @@ export class Timeline {
     this.body.addEventListener('pointerdown', (e) => this.onDown(e));
     window.addEventListener('pointermove', (e) => this.onMove(e));
     window.addEventListener('pointerup', (e) => this.onUp(e));
-    this.body.addEventListener('pointerleave', () => (this.tip.hidden = true));
+    this.body.addEventListener('pointerleave', () => {
+      this.tip.hidden = true;
+      this.hover(null);
+    });
   }
 
   setData(model: Model, opts: TimelineOptions): void {
@@ -234,6 +242,19 @@ export class Timeline {
     for (const r of this.rows) {
       if (r.kind === 'channel') this.drawChannelRow(ctx, r);
       else this.drawTcvrRow(ctx, r);
+    }
+
+    // The moment the map shows.
+    if (this.cursor !== null && this.cursor >= this.start && this.cursor <= this.end) {
+      const x = Math.round(this.x(this.cursor)) + 0.5;
+      ctx.strokeStyle = COLORS.cursor;
+      ctx.lineWidth = 1;
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, bodyH);
+      ctx.stroke();
+      ctx.setLineDash([]);
     }
   }
 
@@ -459,7 +480,19 @@ export class Timeline {
     this.drag = { x: e.clientX, end: this.end, moved: false };
   }
 
+  private hoverT: number | null = null;
+
+  private hover(t: number | null): void {
+    if (t === this.hoverT) return;
+    this.hoverT = t;
+    this.cb.onHover?.(t);
+  }
+
   private onMove(e: PointerEvent): void {
+    if (e.target === this.body && !this.drag?.moved) {
+      const x = e.clientX - this.body.getBoundingClientRect().left;
+      this.hover(x >= LABEL_W ? this.t(x) : null);
+    } else if (this.drag?.moved) this.hover(null);
     if (this.drag) {
       const dx = e.clientX - this.drag.x;
       if (Math.abs(dx) > 3) this.drag.moved = true;

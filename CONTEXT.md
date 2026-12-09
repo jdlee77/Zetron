@@ -14,6 +14,9 @@ One voting controller within a System. Each Log File comes from exactly one Node
 A physical radio location, such as Slide, Hood or CB-Blossom.
 _Avoid_: tower, location
 
+**Site Position**:
+Where a Site is (latitude, longitude), set by the user per System for the map. Not in the logs.
+
 **Voted Channel**:
 A logical channel the Node votes on, always labeled with the identifier the System's own logs use (e.g. `CB-Ch1-PD1`, `Ch2-LAW2`). Each System has its own set. Several Sites feed one Voted Channel.
 _Avoid_: channel (on its own), talkgroup

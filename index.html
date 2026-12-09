@@ -74,9 +74,43 @@
           <div class="spans" id="spans"></div>
           <label class="jump">Jump to <input id="jump" placeholder="hh:mm:ss.sss" /></label>
           <span id="window-label" class="window-label"></span>
+          <button id="btn-map" class="on" title="Show or hide the Site map">Map</button>
         </div>
         <input id="slider" type="range" min="0" max="1000" value="1000" class="slider" />
-        <div id="timeline"></div>
+        <div class="tl-row" id="tl-row">
+          <div id="timeline"></div>
+          <section id="map-panel" class="map-panel">
+            <div class="map-tools">
+              <select id="m-mode" title="Live: what each Site is doing at the dashed line. Totals: over the calls in the visible window.">
+                <option value="live">Live</option>
+                <option value="totals">Totals</option>
+              </select>
+              <select id="m-channel" title="Voted Channels the map shows"></select>
+              <button id="m-play" title="Play: move the timeline forward">▶</button>
+              <select id="m-speed" title="Play speed">
+                <option value="1">1×</option>
+                <option value="5" selected>5×</option>
+                <option value="20">20×</option>
+                <option value="100">100×</option>
+              </select>
+              <label class="inline"><input type="checkbox" id="m-labels" checked /> Labels</label>
+              <button id="m-edit" title="Drag, click or type to place Sites">Place sites</button>
+            </div>
+            <div id="m-time" class="map-time"></div>
+            <div class="sitemap-wrap">
+              <div id="sitemap" class="sitemap"></div>
+              <p id="m-hint" class="map-hint">No Sites placed yet. Use <b>Place sites</b>, or import a CSV of Site, Latitude, Longitude.</p>
+            </div>
+            <div id="m-edit-box" class="map-edit" hidden></div>
+            <div class="map-files">
+              <button id="m-import" title="CSV: Site, Latitude, Longitude">Import positions…</button>
+              <button id="m-export">Download positions</button>
+              <button id="m-fit" title="Zoom to all placed Sites">Fit</button>
+              <span id="m-status" class="hint"></span>
+              <input type="file" id="m-file" accept=".csv,.txt,.tsv,text/csv" hidden />
+            </div>
+          </section>
+        </div>
         <div class="calls-head">
           <h2>Calls <span id="call-count"></span></h2>
         </div>
