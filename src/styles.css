@@ -149,3 +149,6 @@ label.inline input { width: auto; margin: 0; }
 
 .demo-offer { border-top: 1px solid var(--line); padding-top: 10px; margin-top: 10px; }
 .demo-offer button { width: auto; margin: 0 4px 0 0; padding: 3px 9px; font-size: 12px; }
+
+.video-link { font-size: 12px; font-weight: 600; color: var(--accent); text-decoration: none; border: 1px solid var(--accent); border-radius: 12px; padding: 2px 9px; align-self: center; white-space: nowrap; }
+.video-link:hover { background: var(--accent); color: #fff; }
