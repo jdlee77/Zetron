@@ -50,6 +50,10 @@ interface Row {
 export interface TimelineOptions {
   channels: string[];
   pinned: Set<string>;
+  /** Site rows per channel, in configured order (from the Channel Map). */
+  rowsByChannel?: Map<string, string[]>;
+  /** Configured details per transceiver. */
+  info?: Map<string, { ip?: string; txEnable?: boolean }>;
   expanded: Set<string>;
   sites: Set<string> | null;
   calls: Call[];
@@ -170,7 +174,7 @@ export class Timeline {
       this.rows.push({ y, h: CH_ROW_H, kind: 'channel', channel: ch });
       y += CH_ROW_H;
       if (this.opts.expanded.has(ch)) {
-        for (const tc of this.model.tcvrsByChannel.get(ch) ?? []) {
+        for (const tc of this.opts.rowsByChannel?.get(ch) ?? this.model.tcvrsByChannel.get(ch) ?? []) {
           if (this.opts.sites && !this.opts.sites.has(siteOf(tc))) continue;
           this.rows.push({ y, h: TC_ROW_H, kind: 'tcvr', channel: ch, tcvr: tc });
           y += TC_ROW_H;
@@ -337,7 +341,8 @@ export class Timeline {
     this.label(ctx, siteOf(tc), 40, y + h / 2 - 4, LABEL_W - 48);
     ctx.fillStyle = COLORS.muted;
     ctx.font = '10px system-ui, sans-serif';
-    ctx.fillText(tc, 40, y + h / 2 + 9);
+    const inf = this.opts!.info?.get(tc);
+    this.label(ctx, [tc, inf?.ip, inf?.txEnable ? 'Tx' : ''].filter(Boolean).join(' · '), 40, y + h / 2 + 9, LABEL_W - 44);
 
     const base = y + h - 9; // bars stand on this line; tx strip below it
     const barMax = h - 14;
@@ -523,7 +528,8 @@ export class Timeline {
     const tx = overlaps(m.tx.get(tc), t, t);
     const mk = (this.markersByTcvr.get(tc) ?? []).filter((k) => Math.abs(this.x(k.t) - x) < 5);
     if (!s && !heard && !tx && !mk.length) return null;
-    const rows = [`<b>${esc(tc)}</b> · ${fmtTime(t)}`];
+    const inf = this.opts!.info?.get(tc);
+    const rows = [`<b>${esc(tc)}</b> · ${fmtTime(t)}${inf?.ip ? ` · ${esc(inf.ip)}` : ''}${inf?.txEnable ? ' · Tx enabled' : ''}`];
     if (s) rows.push(`Quality ${s.q} · Voted ${s.pct}% · ${esc(s.tag)}`);
     if (heard) rows.push(sel ? 'Heard · <b>Selected</b>' : 'Heard');
     if (tx) rows.push('Simulcast transmitting');

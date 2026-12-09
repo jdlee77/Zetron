@@ -1,6 +1,7 @@
 import './styles.css';
+import { channelMapAssignments, channelMapToCsv, parseChannelMap, type ChannelMapRow } from './channelmap.ts';
 import { isUnassigned, siteOf } from './channels.ts';
-import { deleteEvents, getEvents, listNodes, nodeDates, openDb, storageUsage, type NodeRecord } from './db.ts';
+import { deleteEvents, deleteSystem, getEvents, getSystem, listNodes, nodeDates, openDb, putSystem, storageUsage, type NodeRecord } from './db.ts';
 import { runImport as runImportHere, type ImportMessage, type ImportRequest } from './importer.ts';
 import ImportWorker from './import.worker.ts?worker&inline';
 import { buildModel, callMatches, type Call, type Model } from './model.ts';
@@ -28,6 +29,7 @@ interface State {
   nodeName: string;
   knownChannels: string[];
   assignments: Record<string, string>;
+  channelMap: ChannelMapRow[];
   events: LogEvent[];
   model: Model | null;
   from: number;
@@ -43,7 +45,7 @@ interface State {
 }
 
 const state: State = {
-  db: null, nodes: [], source: 'db', view: null, nodeId: null, system: '', nodeName: '', knownChannels: [], assignments: {}, events: [], model: null,
+  db: null, nodes: [], source: 'db', view: null, nodeId: null, system: '', nodeName: '', knownChannels: [], assignments: {}, channelMap: [], events: [], model: null,
   from: 0, to: 0, channels: null, sites: null, allChannels: [], allSites: [], calls: [], expanded: new Set(), pinned: new Set(), selectedCall: null,
 };
 
@@ -119,23 +121,49 @@ async function onNodeChange() {
   state.system = rec?.system ?? '';
   state.nodeName = rec?.node ?? '';
   // Channel identifiers and stated mappings are shared by every Node in the System.
+  // The System's Channel Map, when set, overrides what the logs suggest.
   const sameSystem = state.nodes.filter((n) => rec && n.system === rec.system);
-  state.knownChannels = [...new Set(sameSystem.flatMap((n) => n.channels))].sort();
-  state.assignments = Object.assign({}, ...sameSystem.map((n) => n.assignments ?? {}));
+  state.channelMap = rec ? ((await getSystem(state.db!, rec.system))?.channelMap ?? []) : [];
+  setSystemChannels(sameSystem.flatMap((n) => n.channels), Object.assign({}, ...sameSystem.map((n) => n.assignments ?? {})));
   state.channels = null;
   state.sites = null;
   if (rec) localStorage.setItem('zva:lastNode', rec.id);
   loadUi();
   const dates = rec ? await nodeDates(state.db!, rec.id) : [];
-  fillSelect($('f-date'), dates.length ? [...dates].reverse().map((d) => [d, d]) : [['', '—']]);
+  fillSelect($('f-date'), dates.length ? [...dates].reverse().map((d) => [d, d]) : [['', '—']], $<HTMLSelectElement>('f-date').value);
   await apply(true);
 }
 
 // ---------- Loading and filtering ----------
 
-/** Log identifiers in order, with Unassigned last. */
+function setSystemChannels(fromLogs: string[], logAssignments: Record<string, string>) {
+  const mapChannels = state.channelMap.map((r) => r.channel);
+  state.knownChannels = [...new Set([...fromLogs, ...mapChannels])];
+  state.assignments = { ...logAssignments, ...channelMapAssignments(state.channelMap) };
+}
+
+/** Channel Map order first (as configured), then other log identifiers A–Z, Unassigned last. */
 function sortChannels(set: Set<string>): string[] {
-  return [...set].sort((a, b) => Number(isUnassigned(a)) - Number(isUnassigned(b)) || a.localeCompare(b));
+  const order = new Map<string, number>();
+  for (const r of state.channelMap) if (!order.has(r.channel)) order.set(r.channel, order.size);
+  const rank = (c: string) => (isUnassigned(c) ? 2e9 : order.get(c) ?? 1e9);
+  return [...set].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
+}
+
+/** Site rows per channel: configured receivers in Channel Map order, then any others seen in the logs. */
+function rowsByChannel(model: Model): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  for (const r of state.channelMap) {
+    const l = out.get(r.channel);
+    if (l) l.push(r.label);
+    else out.set(r.channel, [r.label]);
+  }
+  for (const [ch, list] of model.tcvrsByChannel) {
+    const l = out.get(ch) ?? [];
+    for (const t of list) if (!l.includes(t)) l.push(t);
+    out.set(ch, l);
+  }
+  return out;
 }
 
 function readRange(): { from: number; to: number } | string {
@@ -177,9 +205,9 @@ async function apply(resetWindow = false) {
       if (seq !== loadSeq) return; // a newer load has started
       state.events = events;
     } else state.events = [];
-    state.model = buildModel(state.events, state.knownChannels, state.assignments);
+    state.model = buildModel(state.events, state.knownChannels, state.assignments, channelMapAssignments(state.channelMap));
     state.allChannels = sortChannels(new Set([...state.knownChannels, ...state.model.channels]));
-    const tcvrs = [...state.model.tcvrsByChannel.values()].flat();
+    const tcvrs = [...state.model.tcvrsByChannel.values()].flat().concat(state.channelMap.map((r) => r.label));
     state.allSites = [...new Set(tcvrs.map(siteOf))].sort();
     renderChecklists();
   }
@@ -215,6 +243,8 @@ function redrawTimeline() {
     return;
   }
   timeline.setData(state.model, {
+    rowsByChannel: rowsByChannel(state.model),
+    info: new Map(state.channelMap.map((r) => [r.label, { ip: r.ip, txEnable: r.txEnable }])),
     channels: visibleChannels(), pinned: state.pinned, expanded: state.expanded, sites: state.sites, calls: state.calls, from: state.from, to: state.to,
   });
 }
@@ -361,6 +391,7 @@ function exportView() {
     pinned: [...state.pinned],
     channels: state.allChannels.filter((c) => !isUnassigned(c)),
     assignments: state.assignments,
+    channelMap: state.channelMap,
     events,
   };
   const name = `view_${safeName(state.system)}_${safeName(state.nodeName)}_${fmtDate(state.from)}_${fmtTime(timeline.start).replace(/[:.]/g, '')}.json`;
@@ -384,8 +415,8 @@ async function openView(file: File) {
   state.view = v;
   state.system = v.system;
   state.nodeName = v.node;
-  state.knownChannels = v.channels;
-  state.assignments = v.assignments ?? {};
+  state.channelMap = v.channelMap ?? [];
+  setSystemChannels(v.channels, v.assignments ?? {});
   state.channels = v.filters.channels ? new Set(v.filters.channels) : null;
   state.sites = v.filters.sites ? new Set(v.filters.sites) : null;
   state.expanded = new Set(v.expanded ?? []);
@@ -529,12 +560,99 @@ async function renderManage() {
   fillSelect($('del-node'), state.nodes.map((n) => [n.id, `${n.system} / ${n.node}`]), state.nodeId ?? undefined);
 }
 
+// ---------- Channel Map ----------
+
+async function renderMapEditor() {
+  const systems = [...new Set(state.nodes.map((n) => n.system))];
+  const sel = $<HTMLSelectElement>('map-system');
+  if (!systems.includes(sel.value)) fillSelect(sel, systems.length ? systems.map((s) => [s, s]) : [['', '— import logs first —']], state.system);
+  const system = sel.value;
+  const rec = system ? await getSystem(state.db!, system) : undefined;
+  const rows = rec?.channelMap ?? [];
+  $<HTMLTextAreaElement>('map-text').value = rows.length ? channelMapToCsv(rows) : '';
+  $('map-status').textContent = rows.length
+    ? `${rows.length} receivers on ${new Set(rows.map((r) => r.channel)).size} Voted Channels, saved ${fmtDateTime(rec!.updatedAt)}.`
+    : 'No Channel Map for this System yet; channels are worked out from the logs.';
+  renderMapCheck(system, rows);
+}
+
+/** Compares a map with what the System's logs show. */
+function renderMapCheck(system: string, rows: ChannelMapRow[]) {
+  const box = $('map-check');
+  if (!rows.length) {
+    box.innerHTML = '';
+    return;
+  }
+  const nodes = state.nodes.filter((n) => n.system === system);
+  const inLogs = new Set(nodes.flatMap((n) => n.transceivers));
+  const stated: Record<string, string> = Object.assign({}, ...nodes.map((n) => n.assignments ?? {}));
+  const mapped = new Set(rows.map((r) => r.label));
+  const missing = [...inLogs].filter((t) => !mapped.has(t)).sort();
+  const differ = rows.filter((r) => stated[r.label] && stated[r.label] !== r.channel);
+  const parts: string[] = [];
+  parts.push(
+    missing.length
+      ? `<div class="error">Seen in the logs but not in the map (${missing.length}): ${esc(missing.join(', '))}. These are still worked out from the logs.</div>`
+      : '<div class="ok">Every receiver seen in this System\'s logs is in the map.</div>',
+  );
+  if (differ.length) {
+    parts.push(`<div>The logs place these differently; the map wins:</div><ul>${differ.map((r) => `<li>${esc(r.label)}: map ${esc(r.channel)}, logs ${esc(stated[r.label])}</li>`).join('')}</ul>`);
+  }
+  box.innerHTML = parts.join('');
+}
+
+function setupChannelMap() {
+  const status = $('map-status');
+  $('map-system').addEventListener('change', renderMapEditor);
+  $('map-file-btn').addEventListener('click', () => $('map-file').click());
+  $('map-file').addEventListener('change', async () => {
+    const f = $<HTMLInputElement>('map-file').files?.[0];
+    if (f) $<HTMLTextAreaElement>('map-text').value = await f.text();
+    $<HTMLInputElement>('map-file').value = '';
+    status.textContent = f ? `Loaded ${f.name}. Check it, then Save map.` : '';
+  });
+  $('map-save').addEventListener('click', async () => {
+    const system = $<HTMLSelectElement>('map-system').value;
+    if (!system) return;
+    const { rows, errors } = parseChannelMap($<HTMLTextAreaElement>('map-text').value);
+    if (errors.length) {
+      status.innerHTML = `<span class="error">Not saved: ${esc(errors.slice(0, 5).join(' '))}</span>`;
+      return;
+    }
+    if (!rows.length) {
+      status.innerHTML = '<span class="error">Not saved: no rows. Use Remove map to clear it.</span>';
+      return;
+    }
+    await putSystem(state.db!, { system, channelMap: rows, updatedAt: Date.now() });
+    await renderMapEditor();
+    if (system === state.system) await reloadSystemChannels();
+  });
+  $('map-download').addEventListener('click', () => {
+    const { rows } = parseChannelMap($<HTMLTextAreaElement>('map-text').value);
+    if (rows.length) download(`channel-map_${safeName($<HTMLSelectElement>('map-system').value)}.csv`, channelMapToCsv(rows), 'text/csv');
+  });
+  $('map-remove').addEventListener('click', async () => {
+    const system = $<HTMLSelectElement>('map-system').value;
+    if (!system || !confirm(`Remove the Channel Map for "${system}"? Channels will be worked out from the logs again.`)) return;
+    await deleteSystem(state.db!, system);
+    await renderMapEditor();
+    if (system === state.system) await reloadSystemChannels();
+  });
+}
+
+/** Re-reads the current System's map and rebuilds the view with it. */
+async function reloadSystemChannels() {
+  state.from = state.to = 0;
+  await onNodeChange();
+}
+
 function setupManage() {
   const dlg = $<HTMLDialogElement>('dlg-manage');
   const msg = $('manage-msg');
   $('btn-manage').addEventListener('click', async () => {
     msg.textContent = '';
     await renderManage();
+    await renderMapEditor();
     dlg.showModal();
   });
   $('manage-list').addEventListener('click', async (e) => {
@@ -620,6 +738,7 @@ async function main() {
   setupFilters();
   setupImport();
   setupManage();
+  setupChannelMap();
   timeline.span = 200_000;
   syncWindowControls();
   try {

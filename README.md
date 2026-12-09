@@ -35,8 +35,9 @@ Everything runs in your browser. Log files are read on your computer and stored 
 
 Network statistics lines (`TX Retry Stats`, `STATS_UPDATE`), about 85% of each file, are skipped. Log times are shown exactly as logged; no time-zone conversion.
 
-**Channel labels.** Voted Channels are always labeled with the identifiers in that System's own logs (e.g. `CB-Ch1-PD1`, `Ch2-LAW2`), gathered across all of the System's Nodes. VF.log does not say which channel a Transceiver belongs to, so the analyzer uses, in order:
+**Channel labels.** Voted Channels are always labeled with the System's own identifiers (e.g. `CB-Ch1-PD1`, `Ch2-LAW2`), gathered across all of the System's Nodes. VF.log does not say which channel a Transceiver belongs to, so the analyzer uses, in order:
 
+0. the System's **Channel Map**, if you have set one (Manage data → Channel Map): paste the Receivers table or load a CSV with `Voted Channel, Label, IP Address, Tx Enable`. It also sets the channel order and the order of Site rows, and shows each receiver's IP and Tx Enable. The editor lists receivers seen in the logs that the map is missing, and any the logs place differently;
 1. what the logs state: BSC receiver bindings (`Receiver_CB-Blossom-Ch1_CB-Ch1-PD1`) and SF slave lines (`Channel(Ch2-LAW2): … slave Dean-Ch2`);
 2. the stated channel of another site in the same group on the same channel number (all `CB-*-Ch1` follow `CB-Blossom-Ch1`);
 3. the one channel identifier with the same prefix and number (`NB-DHS-Ch2` → `NB-Ch2-Fire`).

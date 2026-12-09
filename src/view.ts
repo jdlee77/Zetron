@@ -2,6 +2,7 @@
 
 import { ChannelResolver, isChannelName, isTransceiverName, siteOf } from './channels.ts';
 import { trafficLabel, type Call } from './model.ts';
+import type { ChannelMapRow } from './channelmap.ts';
 import type { LogEvent } from './parse.ts';
 
 export const VIEW_FORMAT = 'zetron-voting-view';
@@ -27,6 +28,8 @@ export interface ViewFile {
   channels: string[];
   /** Transceiver -> Voted Channel as stated in the System's logs. */
   assignments?: Record<string, string>;
+  /** The System's Channel Map, if one was set. */
+  channelMap?: ChannelMapRow[];
   events: LogEvent[];
 }
 

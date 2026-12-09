@@ -1,5 +1,6 @@
 // Browser storage (IndexedDB). See docs/adr/0001-browser-only-storage.md.
 
+import type { ChannelMapRow } from './channelmap.ts';
 import type { LogEvent, LogType } from './parse.ts';
 
 export interface ImportRecord {
@@ -27,7 +28,13 @@ export interface NodeRecord {
 }
 
 const DB_NAME = 'zetron-voting-log-analyzer';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
+
+export interface SystemRecord {
+  system: string;
+  channelMap: ChannelMapRow[];
+  updatedAt: number;
+}
 
 export const nodeId = (system: string, node: string) => `${system.trim()}::${node.trim()}`;
 
@@ -52,6 +59,7 @@ export function openDb(): Promise<IDBDatabase> {
     r.onupgradeneeded = () => {
       const db = r.result;
       if (!db.objectStoreNames.contains('nodes')) db.createObjectStore('nodes', { keyPath: 'id' });
+      if (!db.objectStoreNames.contains('systems')) db.createObjectStore('systems', { keyPath: 'system' });
       if (!db.objectStoreNames.contains('events')) {
         const s = db.createObjectStore('events', { keyPath: 'id' });
         s.createIndex('byNodeTime', ['node', 't']);
@@ -167,6 +175,23 @@ export async function deleteEvents(db: IDBDatabase, node: string, from?: number,
     }
   }
   return n;
+}
+
+export async function getSystem(db: IDBDatabase, system: string): Promise<SystemRecord | undefined> {
+  const tx = db.transaction('systems', 'readonly');
+  return req(tx.objectStore('systems').get(system) as IDBRequest<SystemRecord | undefined>);
+}
+
+export async function putSystem(db: IDBDatabase, rec: SystemRecord): Promise<void> {
+  const tx = db.transaction('systems', 'readwrite');
+  tx.objectStore('systems').put(rec);
+  await done(tx);
+}
+
+export async function deleteSystem(db: IDBDatabase, system: string): Promise<void> {
+  const tx = db.transaction('systems', 'readwrite');
+  tx.objectStore('systems').delete(system);
+  await done(tx);
 }
 
 export async function storageUsage(): Promise<{ usage: number; quota: number } | null> {

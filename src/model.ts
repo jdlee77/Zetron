@@ -167,13 +167,21 @@ const MATCH_TOLERANCE = 1500;
 /**
  * @param knownChannels Voted Channel identifiers seen in the System's logs (all Nodes).
  * @param stated Transceiver -> channel mappings the System's logs state outright.
+ * @param configured The System's Channel Map (label -> channel); always wins.
  */
-export function buildModel(input: LogEvent[], knownChannels: Iterable<string> = [], stated: Record<string, string> = {}): Model {
+export function buildModel(
+  input: LogEvent[],
+  knownChannels: Iterable<string> = [],
+  stated: Record<string, string> = {},
+  configured: Record<string, string> = {},
+): Model {
   const events = [...input].sort((a, b) => a.t - b.t || (a.id < b.id ? -1 : 1));
   const known = new Set<string>(knownChannels);
   for (const c of channelsInEvents(events)) known.add(c);
   const assignments = new Map(Object.entries(stated));
   for (const [t, c] of assignmentsInEvents(events)) assignments.set(t, c);
+  for (const [t, c] of Object.entries(configured)) assignments.set(t, c);
+  for (const c of Object.values(configured)) known.add(c);
   const res = new ChannelResolver(known, assignments);
 
   const heard = new Map<string, Seg[]>();

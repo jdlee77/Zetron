@@ -18,11 +18,15 @@ _Avoid_: tower, location
 A logical channel the Node votes on, always labeled with the identifier the System's own logs use (e.g. `CB-Ch1-PD1`, `Ch2-LAW2`). Each System has its own set. Several Sites feed one Voted Channel.
 _Avoid_: channel (on its own), talkgroup
 
+**Channel Map**:
+A System's receiver configuration: each Transceiver's Label, its Voted Channel, IP Address and Tx Enable, as in the system's Receivers table. The authority on Channel Assignment.
+_Avoid_: receiver list, config
+
 **Channel Assignment**:
-Which Voted Channel a Transceiver belongs to. Some logs state it outright; otherwise it is matched to one of the System's channel identifiers.
+Which Voted Channel a Transceiver belongs to. Taken from the Channel Map; without one, from what the logs state, then by matching to one of the System's channel identifiers.
 
 **Unassigned**:
-A Transceiver whose Voted Channel the logs neither state nor clearly match. It is shown on its own, never under an invented channel label.
+A Transceiver whose Voted Channel neither the Channel Map nor the logs give. It is shown on its own, never under an invented channel label.
 
 **Transceiver**:
 One Site's radio on one Voted Channel, named `<Site>-Ch<n>` (e.g. `Slide-Ch2`).

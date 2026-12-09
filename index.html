@@ -116,6 +116,20 @@
         <h2>Manage data</h2>
         <p id="storage-usage" class="hint"></p>
         <div id="manage-list"></div>
+        <h3>Channel Map</h3>
+        <p class="hint">The System's receiver configuration: which Voted Channel each receiver is on. When set, it decides the channel for every receiver it lists (instead of working it out from the logs), the channel order, and the order of Site rows. Paste the Receivers table (Voted Channel, Label, IP Address, Tx Enable) or load a CSV.</p>
+        <label>System <select id="map-system"></select></label>
+        <p id="map-status" class="hint"></p>
+        <textarea id="map-text" rows="7" spellcheck="false" placeholder="Voted Channel,Label,IP Address,Tx Enable&#10;Ch1-Interop,Edson-Ch1,192.168.4.1,false"></textarea>
+        <div class="map-actions">
+          <button type="button" id="map-file-btn">Load CSV file…</button>
+          <button type="button" id="map-save" class="primary">Save map</button>
+          <button type="button" id="map-download">Download CSV</button>
+          <button type="button" id="map-remove" class="danger">Remove map</button>
+        </div>
+        <input id="map-file" type="file" accept=".csv,.tsv,.txt,text/csv" hidden />
+        <div id="map-check" class="hint"></div>
+
         <h3>Delete a date range</h3>
         <div class="row3">
           <label>Node <select id="del-node"></select></label>

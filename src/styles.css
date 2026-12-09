@@ -90,6 +90,12 @@ table.calls { border-collapse: collapse; width: 100%; font-variant-numeric: tabu
 .calls .more { text-align: center; color: var(--muted); padding: 10px; cursor: default; }
 
 dialog { border: 1px solid var(--line); border-radius: 10px; padding: 18px; width: min(560px, 92vw); }
+#dlg-manage { width: min(760px, 94vw); }
+#dlg-manage h3 { margin: 16px 0 6px; }
+textarea { width: 100%; font: 12px ui-monospace, Menlo, Consolas, monospace; padding: 6px; border: 1px solid var(--line); border-radius: 5px; }
+.map-actions { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0; }
+#map-check ul { margin: 4px 0 8px; padding-left: 18px; }
+.ok { color: var(--accent); }
 dialog::backdrop { background: rgba(20, 22, 26, 0.35); }
 .dlg-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
 .progress div { font-size: 12px; margin: 3px 0; }
