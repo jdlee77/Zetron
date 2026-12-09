@@ -2,7 +2,7 @@ import './styles.css';
 import { channelMapAssignments, channelMapToCsv, parseChannelMap, type ChannelMapRow } from './channelmap.ts';
 import { isUnassigned, siteOf } from './channels.ts';
 import { deleteEvents, getEvents, getSystem, listNodes, nodeDates, nodeId, openDb, storageUsage, updateSystem, type NodeRecord } from './db.ts';
-import { DEMO_FEATURE, makeDemo } from './demo.ts';
+import { DEMO_FEATURE, DEMO_SYSTEM, makeDemo } from './demo.ts';
 import { runImport as runImportHere, type ImportMessage, type ImportRequest } from './importer.ts';
 import ImportWorker from './import.worker.ts?worker&inline';
 import { buildModel, callMatches, type Call, type Model } from './model.ts';
@@ -490,6 +490,13 @@ function setupImport() {
   $('imp-demo').addEventListener('click', () => {
     if (state.db) void loadDemo();
   });
+  $('btn-manage-demo').addEventListener('click', () => {
+    if (!state.db) return;
+    $<HTMLDialogElement>('dlg-manage').close();
+    $('imp-progress').innerHTML = '';
+    dlg.showModal();
+    void loadDemo();
+  });
   $('imp-system').addEventListener('input', () => {
     const sys = $<HTMLInputElement>('imp-system').value.trim();
     $('dl-nodes').innerHTML = state.nodes.filter((n) => n.system === sys).map((n) => `<option value="${esc(n.node)}">`).join('');
@@ -624,6 +631,9 @@ async function renderManage() {
     <td>${n.minT !== null ? `${fmtDate(n.minT)} – ${fmtDate(n.maxT!)}` : '—'}</td><td>${n.imports.length}</td>
     <td><button type="button" class="danger" data-del-node="${esc(n.id)}">Delete node</button></td></tr>`);
   const systems = [...new Set(state.nodes.map((n) => n.system))];
+  const demoLoaded = systems.includes(DEMO_SYSTEM);
+  $('demo-status').textContent = demoLoaded ? `Already loaded as System "${DEMO_SYSTEM}"; loading it again adds nothing and opens it.` : '';
+  $('btn-manage-demo').textContent = demoLoaded ? 'Open demo data' : 'Load demo data';
   const sysRows = systems.map((s) => `<button type="button" class="danger" data-del-system="${esc(s)}">Delete system "${esc(s)}"</button>`);
   $('manage-list').innerHTML = state.nodes.length
     ? `<table><tr><th>System</th><th>Node</th><th>Dates</th><th>Imports</th><th></th></tr>${rows.join('')}</table><div class="actions">${sysRows.join('')}</div>`
